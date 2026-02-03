@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IT资产综合管理平台</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-orb orb-3"></div>
+
+    <div class="shell">
+      <aside class="sidebar glass">
+        <div class="brand">
+          <p class="badge">一体化运维中台</p>
+          <h1>IT资产综合管理平台</h1>
+          <p class="subtitle">
+            概览、资产管理、IPAM管理、配置备份、网络拓扑、日志与系统模块统一呈现。
+          </p>
+        </div>
+        <div class="time-info">
+          <span>当前时间（北京时间）</span>
+          <strong id="beijingTime">--</strong>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-target="overview">概览</button>
+          <button class="nav-item" data-target="assets">资产管理</button>
+          <button class="nav-item" data-target="ipam">IPAM管理</button>
+          <button class="nav-item" data-target="backups">配置备份</button>
+          <button class="nav-item" data-target="topology">网络拓扑</button>
+          <button class="nav-item" data-target="logs">日志</button>
+          <button class="nav-item" data-target="system">系统</button>
+        </nav>
+        <div class="sidebar-footer">
+          <p class="hint">实时数据同步中</p>
+          <p class="meta">API 地址：<span id="apiBase"></span></p>
+        </div>
+      </aside>
+
+      <main class="content">
+        <header class="hero glass">
+          <div>
+            <h2>总览仪表盘</h2>
+            <p class="subtitle">核心资产、地址池与配置备份状态实时更新。</p>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-card glass">
+              <p class="stat-title">资产总量</p>
+              <p class="stat-value" id="totalAssets">0</p>
+              <p class="stat-desc">全量资产记录</p>
+            </div>
+            <div class="stat-card glass">
+              <p class="stat-title">IP地址池</p>
+              <p class="stat-value" id="totalIpam">0</p>
+              <p class="stat-desc">在线地址管理</p>
+            </div>
+            <div class="stat-card glass">
+              <p class="stat-title">备份任务</p>
+              <p class="stat-value" id="totalBackups">0</p>
+              <p class="stat-desc">配置快照</p>
+            </div>
+          </div>
+        </header>
+        <section class="panel glass section" id="overview">
+        <div class="panel-header">
+          <div>
+            <h2>概览</h2>
+            <p class="subtitle">关键运行状态汇总与最近日志。</p>
+          </div>
+          <button id="refreshOverview" class="ghost">刷新概览</button>
+        </div>
+        <div class="overview-grid">
+          <div class="overview-card">
+            <p>拓扑节点</p>
+            <strong id="totalNodes">0</strong>
+          </div>
+          <div class="overview-card">
+            <p>拓扑链路</p>
+            <strong id="totalLinks">0</strong>
+          </div>
+          <div class="overview-card">
+            <p>日志事件</p>
+            <strong id="totalLogs">0</strong>
+          </div>
+        </div>
+        <div>
+          <h3>最新日志</h3>
+          <ul class="log-list" id="recentLogs"></ul>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="assets">
+        <div class="panel-header">
+          <div>
+            <h2>资产管理</h2>
+            <p class="subtitle">资产入库、状态跟踪与维护记录。</p>
+          </div>
+          <button id="refreshAssets" class="ghost">刷新列表</button>
+        </div>
+        <form id="assetForm" class="asset-form">
+          <div class="form-grid">
+            <label>
+              <span>资产名称</span>
+              <input name="name" placeholder="例如：视频会议终端" required />
+            </label>
+            <label>
+              <span>资产类别</span>
+              <input name="category" placeholder="硬件 / 软件" required />
+            </label>
+            <label>
+              <span>归属部门</span>
+              <input name="owner" placeholder="研发中心" required />
+            </label>
+            <label>
+              <span>使用状态</span>
+              <input name="status" placeholder="在用 / 闲置 / 维修" required />
+            </label>
+            <label>
+              <span>所在位置</span>
+              <input name="location" placeholder="北京-5F" required />
+            </label>
+            <label>
+              <span>序列号</span>
+              <input name="serial_number" placeholder="SN-2024-002" />
+            </label>
+            <label>
+              <span>采购日期</span>
+              <input name="purchase_date" placeholder="2024-04-01" />
+            </label>
+            <label>
+              <span>备注</span>
+              <input name="notes" placeholder="可选补充信息" />
+            </label>
+          </div>
+          <button class="primary" type="submit">新增资产</button>
+        </form>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>类别</th>
+                <th>部门</th>
+                <th>状态</th>
+                <th>位置</th>
+                <th>更新</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="assetTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="ipam">
+        <div class="panel-header">
+          <div>
+            <h2>IPAM管理</h2>
+            <p class="subtitle">IP地址分配、子网与设备归属。</p>
+          </div>
+          <button id="refreshIpam" class="ghost">刷新列表</button>
+        </div>
+        <form id="ipamForm" class="asset-form">
+          <div class="form-grid">
+            <label>
+              <span>IP地址</span>
+              <input name="ip_address" placeholder="10.10.10.8" required />
+            </label>
+            <label>
+              <span>子网</span>
+              <input name="subnet" placeholder="10.10.10.0/24" required />
+            </label>
+            <label>
+              <span>归属团队</span>
+              <input name="owner" placeholder="网络组" required />
+            </label>
+            <label>
+              <span>使用状态</span>
+              <input name="status" placeholder="已分配 / 空闲" required />
+            </label>
+            <label>
+              <span>关联设备</span>
+              <input name="device" placeholder="核心交换机" required />
+            </label>
+            <label>
+              <span>备注</span>
+              <input name="notes" placeholder="网关IP" />
+            </label>
+          </div>
+          <button class="primary" type="submit">新增IP记录</button>
+        </form>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>IP地址</th>
+                <th>子网</th>
+                <th>归属</th>
+                <th>状态</th>
+                <th>设备</th>
+                <th>更新</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="ipamTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="backups">
+        <div class="panel-header">
+          <div>
+            <h2>配置备份</h2>
+            <p class="subtitle">记录设备配置快照与备份状态。</p>
+          </div>
+          <button id="refreshBackups" class="ghost">刷新列表</button>
+        </div>
+        <form id="backupForm" class="asset-form">
+          <div class="form-grid">
+            <label>
+              <span>设备名称</span>
+              <input name="device" placeholder="防火墙-FW01" required />
+            </label>
+            <label>
+              <span>配置文件</span>
+              <input name="config_name" placeholder="fw01-2024-09-01.conf" required />
+            </label>
+            <label>
+              <span>状态</span>
+              <input name="status" placeholder="成功 / 失败" required />
+            </label>
+            <label>
+              <span>备份时间</span>
+              <input name="backup_time" placeholder="2024-09-01 10:00:00" />
+            </label>
+            <label>
+              <span>执行人</span>
+              <input name="operator" placeholder="系统" required />
+            </label>
+            <label>
+              <span>备注</span>
+              <input name="notes" placeholder="自动备份" />
+            </label>
+          </div>
+          <button class="primary" type="submit">新增备份</button>
+        </form>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>设备</th>
+                <th>配置文件</th>
+                <th>状态</th>
+                <th>备份时间</th>
+                <th>执行人</th>
+                <th>更新</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="backupTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="topology">
+        <div class="panel-header">
+          <div>
+            <h2>网络拓扑</h2>
+            <p class="subtitle">节点、链路与拓扑状态记录。</p>
+          </div>
+          <div class="actions">
+            <button id="refreshTopology" class="ghost">刷新列表</button>
+          </div>
+        </div>
+        <div class="dual-grid">
+          <div>
+            <h3>拓扑节点</h3>
+            <form id="nodeForm" class="asset-form compact">
+              <div class="form-grid">
+                <label>
+                  <span>节点名称</span>
+                  <input name="name" placeholder="核心交换机" required />
+                </label>
+                <label>
+                  <span>类型</span>
+                  <input name="node_type" placeholder="交换机" required />
+                </label>
+                <label>
+                  <span>状态</span>
+                  <input name="status" placeholder="在线" required />
+                </label>
+                <label>
+                  <span>位置</span>
+                  <input name="location" placeholder="机房-A区" required />
+                </label>
+              </div>
+              <button class="primary" type="submit">新增节点</button>
+            </form>
+            <div class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>状态</th>
+                    <th>位置</th>
+                    <th>更新</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="nodeTable"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h3>拓扑链路</h3>
+            <form id="linkForm" class="asset-form compact">
+              <div class="form-grid">
+                <label>
+                  <span>源节点</span>
+                  <input name="source" placeholder="核心交换机" required />
+                </label>
+                <label>
+                  <span>目标节点</span>
+                  <input name="target" placeholder="接入交换机-01" required />
+                </label>
+                <label>
+                  <span>链路类型</span>
+                  <input name="link_type" placeholder="万兆" required />
+                </label>
+                <label>
+                  <span>带宽</span>
+                  <input name="bandwidth" placeholder="10Gbps" required />
+                </label>
+                <label>
+                  <span>状态</span>
+                  <input name="status" placeholder="正常" required />
+                </label>
+              </div>
+              <button class="primary" type="submit">新增链路</button>
+            </form>
+            <div class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>源节点</th>
+                    <th>目标节点</th>
+                    <th>类型</th>
+                    <th>带宽</th>
+                    <th>状态</th>
+                    <th>更新</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="linkTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="logs">
+        <div class="panel-header">
+          <div>
+            <h2>日志中心</h2>
+            <p class="subtitle">记录关键操作、告警与审计信息。</p>
+          </div>
+          <button id="refreshLogs" class="ghost">刷新列表</button>
+        </div>
+        <form id="logForm" class="asset-form">
+          <div class="form-grid">
+            <label>
+              <span>模块</span>
+              <input name="module" placeholder="资产管理" required />
+            </label>
+            <label>
+              <span>级别</span>
+              <input name="level" placeholder="信息 / 警告" required />
+            </label>
+            <label>
+              <span>内容</span>
+              <input name="message" placeholder="新增资产：设计师笔记本" required />
+            </label>
+          </div>
+          <button class="primary" type="submit">新增日志</button>
+        </form>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>模块</th>
+                <th>级别</th>
+                <th>内容</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody id="logTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+        <section class="panel glass section" id="system">
+        <div class="panel-header">
+          <div>
+            <h2>系统设置</h2>
+            <p class="subtitle">基础信息、时区与维护窗口管理。</p>
+          </div>
+          <button id="refreshSystem" class="ghost">刷新配置</button>
+        </div>
+        <div class="system-grid">
+          <div>
+            <h3>系统概览</h3>
+            <ul class="summary-list" id="systemSummary"></ul>
+          </div>
+          <div>
+            <h3>更新配置</h3>
+            <form id="systemForm" class="asset-form compact">
+              <div class="form-grid">
+                <label>
+                  <span>平台名称</span>
+                  <input name="platform_name" placeholder="IT资产综合管理平台" />
+                </label>
+                <label>
+                  <span>时区</span>
+                  <input name="timezone" placeholder="Asia/Shanghai" />
+                </label>
+                <label>
+                  <span>维护窗口</span>
+                  <input name="maintenance_window" placeholder="每周日 02:00-03:00" />
+                </label>
+                <label>
+                  <span>联系方式</span>
+                  <input name="contact" placeholder="ops@example.com" />
+                </label>
+              </div>
+              <button class="primary" type="submit">保存配置</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

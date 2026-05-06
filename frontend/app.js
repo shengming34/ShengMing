@@ -1,39 +1,56 @@
 const API_BASE = window.API_BASE_URL || "http://localhost:8000/api";
 const TIME_ZONE = "Asia/Shanghai";
 
-const assetTable = document.getElementById("assetTable");
-const ipamTable = document.getElementById("ipamTable");
-const backupTable = document.getElementById("backupTable");
-const nodeTable = document.getElementById("nodeTable");
-const linkTable = document.getElementById("linkTable");
-const logTable = document.getElementById("logTable");
-const recentLogs = document.getElementById("recentLogs");
-const systemSummary = document.getElementById("systemSummary");
+const state = {
+  assets: [],
+  ipam: [],
+  backups: [],
+  nodes: [],
+  links: [],
+  logs: [],
+  editing: null,
+};
 
-const totalAssets = document.getElementById("totalAssets");
-const totalIpam = document.getElementById("totalIpam");
-const totalBackups = document.getElementById("totalBackups");
-const totalNodes = document.getElementById("totalNodes");
-const totalLinks = document.getElementById("totalLinks");
-const totalLogs = document.getElementById("totalLogs");
-const beijingTime = document.getElementById("beijingTime");
-const apiBaseLabel = document.getElementById("apiBase");
+const refs = {
+  assetTable: document.getElementById("assetTable"),
+  ipamTable: document.getElementById("ipamTable"),
+  backupTable: document.getElementById("backupTable"),
+  nodeTable: document.getElementById("nodeTable"),
+  linkTable: document.getElementById("linkTable"),
+  logTable: document.getElementById("logTable"),
+  recentLogs: document.getElementById("recentLogs"),
+  systemSummary: document.getElementById("systemSummary"),
+  topologyPreview: document.getElementById("topologyPreview"),
+  beijingTime: document.getElementById("beijingTime"),
+  apiBase: document.getElementById("apiBase"),
+  toast: document.getElementById("toast"),
+  assetSearch: document.getElementById("assetSearch"),
+  totalAssets: document.getElementById("totalAssets"),
+  totalIpam: document.getElementById("totalIpam"),
+  totalBackups: document.getElementById("totalBackups"),
+  totalNodes: document.getElementById("totalNodes"),
+  totalLinks: document.getElementById("totalLinks"),
+  totalLogs: document.getElementById("totalLogs"),
+};
 
-apiBaseLabel.textContent = API_BASE;
+refs.apiBase.textContent = API_BASE;
+init();
 
-initNavigation();
-initForms();
-refreshAll();
+function init() {
+  initNavigation();
+  bindEvents();
+  refreshAll();
 
-setInterval(() => {
-  beijingTime.textContent = formatDate(new Date().toISOString());
-}, 1000);
+  setInterval(() => {
+    refs.beijingTime.textContent = formatDate(new Date().toISOString());
+  }, 1000);
+}
 
 function initNavigation() {
   const navItems = document.querySelectorAll(".nav-item");
   navItems.forEach((item) => {
     item.addEventListener("click", () => {
-      navItems.forEach((btn) => btn.classList.remove("active"));
+      navItems.forEach((x) => x.classList.remove("active"));
       item.classList.add("active");
       document.querySelectorAll(".section").forEach((section) => {
         section.classList.toggle("active", section.id === item.dataset.target);
@@ -43,26 +60,14 @@ function initNavigation() {
   document.querySelector(".section")?.classList.add("active");
 }
 
-function initForms() {
-  document.getElementById("assetForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "assets", loadAssets);
-  });
-  document.getElementById("ipamForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "ipam", loadIpam);
-  });
-  document.getElementById("backupForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "backups", loadBackups);
-  });
-  document.getElementById("nodeForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "topology/nodes", loadTopology);
-  });
-  document.getElementById("linkForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "topology/links", loadTopology);
-  });
-  document.getElementById("logForm").addEventListener("submit", (event) => {
-    handleFormSubmit(event, "logs", loadLogs);
-  });
-  document.getElementById("systemForm").addEventListener("submit", handleSystemUpdate);
+function bindEvents() {
+  document.getElementById("assetForm").addEventListener("submit", (e) => submitForm(e, "assets", loadAssets));
+  document.getElementById("ipamForm").addEventListener("submit", (e) => submitForm(e, "ipam", loadIpam));
+  document.getElementById("backupForm").addEventListener("submit", (e) => submitForm(e, "backups", loadBackups));
+  document.getElementById("nodeForm").addEventListener("submit", (e) => submitForm(e, "topology/nodes", loadTopology));
+  document.getElementById("linkForm").addEventListener("submit", (e) => submitForm(e, "topology/links", loadTopology));
+  document.getElementById("logForm").addEventListener("submit", (e) => submitForm(e, "logs", loadLogs));
+  document.getElementById("systemForm").addEventListener("submit", submitSystem);
 
   document.getElementById("refreshOverview").addEventListener("click", loadOverview);
   document.getElementById("refreshAssets").addEventListener("click", loadAssets);
@@ -71,222 +76,216 @@ function initForms() {
   document.getElementById("refreshTopology").addEventListener("click", loadTopology);
   document.getElementById("refreshLogs").addEventListener("click", loadLogs);
   document.getElementById("refreshSystem").addEventListener("click", loadSystem);
+  document.getElementById("clearLogs").addEventListener("click", clearLogs);
+
+  refs.assetSearch.addEventListener("input", renderAssetTable);
 }
 
 async function refreshAll() {
-  await Promise.all([
-    loadOverview(),
-    loadAssets(),
-    loadIpam(),
-    loadBackups(),
-    loadTopology(),
-    loadLogs(),
-    loadSystem(),
-  ]);
+  await Promise.all([loadOverview(), loadAssets(), loadIpam(), loadBackups(), loadTopology(), loadLogs(), loadSystem()]);
 }
 
-async function handleFormSubmit(event, path, refresh) {
+async function submitForm(event, path, refresh) {
   event.preventDefault();
   const form = event.target;
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
+  const payload = Object.fromEntries(new FormData(form).entries());
 
-  await fetch(`${API_BASE}/${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+  const editId = form.dataset.editId;
+  const method = editId ? "PUT" : "POST";
+  const target = editId ? `${API_BASE}/${path}/${editId}` : `${API_BASE}/${path}`;
+
+  const res = await fetch(target, {
+    method,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
 
-  form.reset();
-  await refresh();
-  await loadOverview();
-}
-
-async function handleSystemUpdate(event) {
-  event.preventDefault();
-  const form = event.target;
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
-
-  Object.keys(payload).forEach((key) => {
-    if (!payload[key]) {
-      delete payload[key];
-    }
-  });
-
-  if (Object.keys(payload).length === 0) {
+  if (!res.ok) {
+    toast("操作失败，请检查输入", true);
     return;
   }
 
-  await fetch(`${API_BASE}/system`, {
+  form.reset();
+  delete form.dataset.editId;
+  form.querySelector("button[type='submit']").textContent = form.id === "systemForm" ? "保存配置" : form.querySelector("button[type='submit']").textContent.includes("保存") ? "新增" : form.querySelector("button[type='submit']").textContent;
+  await refresh();
+  await loadOverview();
+  toast(editId ? "更新成功" : "新增成功");
+}
+
+async function submitSystem(event) {
+  event.preventDefault();
+  const form = event.target;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  Object.keys(payload).forEach((k) => {
+    if (!payload[k]) delete payload[k];
+  });
+  if (Object.keys(payload).length === 0) return;
+
+  const res = await fetch(`${API_BASE}/system`, {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-
+  if (!res.ok) {
+    toast("保存失败", true);
+    return;
+  }
   form.reset();
   await loadSystem();
+  toast("系统配置已保存");
 }
 
 async function loadOverview() {
-  const response = await fetch(`${API_BASE}/overview`);
-  const overview = await response.json();
+  const res = await fetch(`${API_BASE}/overview`);
+  const data = await res.json();
 
-  totalAssets.textContent = overview.counts.assets;
-  totalIpam.textContent = overview.counts.ipam;
-  totalBackups.textContent = overview.counts.backups;
-  totalNodes.textContent = overview.counts.topology_nodes;
-  totalLinks.textContent = overview.counts.topology_links;
-  totalLogs.textContent = overview.counts.logs;
-  beijingTime.textContent = formatDate(overview.timestamp);
+  refs.totalAssets.textContent = data.counts.assets;
+  refs.totalIpam.textContent = data.counts.ipam;
+  refs.totalBackups.textContent = data.counts.backups;
+  refs.totalNodes.textContent = data.counts.topology_nodes;
+  refs.totalLinks.textContent = data.counts.topology_links;
+  refs.totalLogs.textContent = data.counts.logs;
+  refs.beijingTime.textContent = formatDate(data.timestamp);
 
-  recentLogs.innerHTML = "";
-  overview.recent_logs.forEach((log) => {
-    const item = document.createElement("li");
-    item.textContent = `${log.module}｜${log.level}｜${log.message}｜${formatDate(log.created_at)}`;
-    recentLogs.appendChild(item);
+  refs.recentLogs.innerHTML = "";
+  data.recent_logs.forEach((log) => {
+    const li = document.createElement("li");
+    li.textContent = `${log.module}｜${log.level}｜${log.message}｜${formatDate(log.created_at)}`;
+    refs.recentLogs.appendChild(li);
   });
 }
 
 async function loadAssets() {
-  const response = await fetch(`${API_BASE}/assets`);
-  const assets = await response.json();
+  const res = await fetch(`${API_BASE}/assets`);
+  state.assets = await res.json();
+  renderAssetTable();
+}
 
-  assetTable.innerHTML = "";
-  assets.forEach((asset) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${asset.name}</td>
-      <td>${asset.category}</td>
-      <td>${asset.owner}</td>
-      <td><span class="pill">${asset.status}</span></td>
-      <td>${asset.location}</td>
-      <td>${formatDate(asset.updated_at)}</td>
-      <td>
-        <button class="ghost" data-id="${asset.id}" data-path="assets">删除</button>
-      </td>
-    `;
-    assetTable.appendChild(row);
+function renderAssetTable() {
+  const keyword = refs.assetSearch.value.trim().toLowerCase();
+  const list = state.assets.filter((x) => `${x.name}${x.owner}`.toLowerCase().includes(keyword));
+
+  refs.assetTable.innerHTML = "";
+  list.forEach((item) => {
+    refs.assetTable.appendChild(rowTemplate(item, [
+      item.name,
+      item.category,
+      item.owner,
+      `<span class="pill">${item.status}</span>`,
+      item.location,
+      formatDate(item.updated_at),
+    ], "assets"));
   });
-  bindDeleteButtons(assetTable, loadAssets);
 }
 
 async function loadIpam() {
-  const response = await fetch(`${API_BASE}/ipam`);
-  const records = await response.json();
-
-  ipamTable.innerHTML = "";
-  records.forEach((record) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${record.ip_address}</td>
-      <td>${record.subnet}</td>
-      <td>${record.owner}</td>
-      <td><span class="pill">${record.status}</span></td>
-      <td>${record.device}</td>
-      <td>${formatDate(record.updated_at)}</td>
-      <td>
-        <button class="ghost" data-id="${record.id}" data-path="ipam">删除</button>
-      </td>
-    `;
-    ipamTable.appendChild(row);
+  const res = await fetch(`${API_BASE}/ipam`);
+  state.ipam = await res.json();
+  refs.ipamTable.innerHTML = "";
+  state.ipam.forEach((item) => {
+    refs.ipamTable.appendChild(rowTemplate(item, [
+      item.ip_address,
+      item.subnet,
+      item.owner,
+      `<span class="pill">${item.status}</span>`,
+      item.device,
+      formatDate(item.updated_at),
+    ], "ipam"));
   });
-  bindDeleteButtons(ipamTable, loadIpam);
 }
 
 async function loadBackups() {
-  const response = await fetch(`${API_BASE}/backups`);
-  const backups = await response.json();
-
-  backupTable.innerHTML = "";
-  backups.forEach((backup) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${backup.device}</td>
-      <td>${backup.config_name}</td>
-      <td><span class="pill">${backup.status}</span></td>
-      <td>${formatDate(backup.backup_time || backup.updated_at)}</td>
-      <td>${backup.operator}</td>
-      <td>${formatDate(backup.updated_at)}</td>
-      <td>
-        <button class="ghost" data-id="${backup.id}" data-path="backups">删除</button>
-      </td>
-    `;
-    backupTable.appendChild(row);
+  const res = await fetch(`${API_BASE}/backups`);
+  state.backups = await res.json();
+  refs.backupTable.innerHTML = "";
+  state.backups.forEach((item) => {
+    refs.backupTable.appendChild(rowTemplate(item, [
+      item.device,
+      item.config_name,
+      `<span class="pill">${item.status}</span>`,
+      formatDate(item.backup_time || item.updated_at),
+      item.operator,
+      formatDate(item.updated_at),
+    ], "backups"));
   });
-  bindDeleteButtons(backupTable, loadBackups);
 }
 
 async function loadTopology() {
-  const [nodesResponse, linksResponse] = await Promise.all([
+  const [nodesRes, linksRes] = await Promise.all([
     fetch(`${API_BASE}/topology/nodes`),
     fetch(`${API_BASE}/topology/links`),
   ]);
-  const nodes = await nodesResponse.json();
-  const links = await linksResponse.json();
+  state.nodes = await nodesRes.json();
+  state.links = await linksRes.json();
 
-  nodeTable.innerHTML = "";
-  nodes.forEach((node) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${node.name}</td>
-      <td>${node.node_type}</td>
-      <td><span class="pill">${node.status}</span></td>
-      <td>${node.location}</td>
-      <td>${formatDate(node.updated_at)}</td>
-      <td>
-        <button class="ghost" data-id="${node.id}" data-path="topology/nodes">删除</button>
-      </td>
-    `;
-    nodeTable.appendChild(row);
+  refs.nodeTable.innerHTML = "";
+  state.nodes.forEach((item) => {
+    refs.nodeTable.appendChild(rowTemplate(item, [
+      item.name,
+      item.node_type,
+      `<span class="pill">${item.status}</span>`,
+      item.location,
+      formatDate(item.updated_at),
+    ], "topology/nodes"));
   });
-  bindDeleteButtons(nodeTable, loadTopology);
 
-  linkTable.innerHTML = "";
-  links.forEach((link) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${link.source}</td>
-      <td>${link.target}</td>
-      <td>${link.link_type}</td>
-      <td>${link.bandwidth}</td>
-      <td><span class="pill">${link.status}</span></td>
-      <td>${formatDate(link.updated_at)}</td>
-      <td>
-        <button class="ghost" data-id="${link.id}" data-path="topology/links">删除</button>
-      </td>
-    `;
-    linkTable.appendChild(row);
+  refs.linkTable.innerHTML = "";
+  state.links.forEach((item) => {
+    refs.linkTable.appendChild(rowTemplate(item, [
+      item.source,
+      item.target,
+      item.link_type,
+      item.bandwidth,
+      `<span class="pill">${item.status}</span>`,
+      formatDate(item.updated_at),
+    ], "topology/links"));
   });
-  bindDeleteButtons(linkTable, loadTopology);
+
+  refs.topologyPreview.innerHTML = state.links.length
+    ? state.links.map((x) => `${x.source}  ⇄  ${x.target}  (${x.bandwidth} / ${x.status})`).join("<br>")
+    : "暂无链路数据";
 }
 
 async function loadLogs() {
-  const response = await fetch(`${API_BASE}/logs`);
-  const logs = await response.json();
+  const res = await fetch(`${API_BASE}/logs`);
+  state.logs = await res.json();
 
-  logTable.innerHTML = "";
-  logs.forEach((log) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${log.module}</td>
-      <td>${log.level}</td>
-      <td>${log.message}</td>
-      <td>${formatDate(log.created_at)}</td>
+  refs.logTable.innerHTML = "";
+  state.logs.forEach((item) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${item.module}</td>
+      <td>${item.level}</td>
+      <td>${item.message}</td>
+      <td>${formatDate(item.created_at)}</td>
+      <td><button class="danger small" data-action="delete-log" data-id="${item.id}">删除</button></td>
     `;
-    logTable.appendChild(row);
+    refs.logTable.appendChild(tr);
+  });
+
+  refs.logTable.querySelectorAll("button[data-action='delete-log']").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await fetch(`${API_BASE}/logs/${btn.dataset.id}`, { method: "DELETE" });
+      await loadLogs();
+      await loadOverview();
+      toast("日志已删除");
+    });
   });
 }
 
-async function loadSystem() {
-  const response = await fetch(`${API_BASE}/system`);
-  const system = await response.json();
+async function clearLogs() {
+  await fetch(`${API_BASE}/logs`, { method: "DELETE" });
+  await loadLogs();
+  await loadOverview();
+  toast("日志已清空");
+}
 
-  systemSummary.innerHTML = `
+async function loadSystem() {
+  const res = await fetch(`${API_BASE}/system`);
+  const system = await res.json();
+
+  refs.systemSummary.innerHTML = `
     <li><span>平台名称</span><strong>${system.platform_name}</strong></li>
     <li><span>时区</span><strong>${system.timezone}</strong></li>
     <li><span>维护窗口</span><strong>${system.maintenance_window}</strong></li>
@@ -295,24 +294,67 @@ async function loadSystem() {
   `;
 }
 
-function bindDeleteButtons(container, refresh) {
-  container.querySelectorAll("button[data-id]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const path = button.dataset.path;
-      await fetch(`${API_BASE}/${path}/${button.dataset.id}`, { method: "DELETE" });
-      await refresh();
-      await loadOverview();
-    });
+function rowTemplate(item, columns, path) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `${columns.map((x) => `<td>${x}</td>`).join("")}
+    <td>
+      <div class="actions">
+        <button class="ghost small" data-action="edit">编辑</button>
+        <button class="danger small" data-action="delete">删除</button>
+      </div>
+    </td>
+  `;
+
+  tr.querySelector("button[data-action='delete']").addEventListener("click", async () => {
+    await fetch(`${API_BASE}/${path}/${item.id}`, { method: "DELETE" });
+    await reloadByPath(path);
+    await loadOverview();
+    toast("删除成功");
   });
+
+  tr.querySelector("button[data-action='edit']").addEventListener("click", () => fillForm(path, item));
+  return tr;
+}
+
+function fillForm(path, item) {
+  const map = {
+    assets: "assetForm",
+    ipam: "ipamForm",
+    backups: "backupForm",
+    "topology/nodes": "nodeForm",
+    "topology/links": "linkForm",
+  };
+  const form = document.getElementById(map[path]);
+  if (!form) return;
+
+  Object.keys(item).forEach((key) => {
+    const input = form.querySelector(`[name='${key}']`);
+    if (input) input.value = item[key] ?? "";
+  });
+  form.dataset.editId = item.id;
+  form.querySelector("button[type='submit']").textContent = "保存更新";
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+  toast("已载入编辑数据");
+}
+
+async function reloadByPath(path) {
+  if (path === "assets") return loadAssets();
+  if (path === "ipam") return loadIpam();
+  if (path === "backups") return loadBackups();
+  return loadTopology();
 }
 
 function formatDate(value) {
-  if (!value) {
-    return "--";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString("zh-CN", { timeZone: TIME_ZONE });
+  if (!value) return "--";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("zh-CN", { timeZone: TIME_ZONE });
+}
+
+function toast(message, isError = false) {
+  refs.toast.textContent = message;
+  refs.toast.classList.add("show");
+  refs.toast.classList.toggle("error", isError);
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => refs.toast.classList.remove("show"), 1800);
 }

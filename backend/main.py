@@ -730,6 +730,28 @@ def create_log(log: LogCreate) -> LogOut:
     return LogOut(**row_to_payload(row))
 
 
+
+
+@app.delete("/api/logs/{log_id}")
+def delete_log(log_id: int) -> Dict[str, str]:
+    with get_db() as connection:
+        cursor = connection.execute("DELETE FROM logs WHERE id = ?", (log_id,))
+        connection.commit()
+
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="日志不存在")
+
+    return {"status": "deleted"}
+
+
+@app.delete("/api/logs")
+def clear_logs() -> Dict[str, str]:
+    with get_db() as connection:
+        connection.execute("DELETE FROM logs")
+        connection.commit()
+
+    return {"status": "cleared"}
+
 @app.get("/api/system", response_model=SystemSettingOut)
 def get_system() -> SystemSettingOut:
     with get_db() as connection:
